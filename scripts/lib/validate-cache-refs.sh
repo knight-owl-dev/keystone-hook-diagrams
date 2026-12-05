@@ -61,10 +61,11 @@ record() {
     [[ "${line}" == type=registry* ]] || continue
 
     # Actions ignores the spacing inside an expression; string equality does not.
+    # The single quotes are the point: these are Actions expressions, literal to
+    # the shell — hence the SC2016 directives.
+    # shellcheck disable=SC2016
     canon="$(sed -E 's/\$\{\{[[:space:]]*/${{/g; s/[[:space:]]*\}\}/}}/g' <<< "${line}")"
 
-    # The single quotes are the point: this is an Actions expression to match
-    # literally, not one for the shell to expand — hence the SC2016 directive.
     # shellcheck disable=SC2016
     if [[ "${canon}" == *'${{env.IMAGE}}'* ]]; then
       if [[ -z "${image}" ]]; then
