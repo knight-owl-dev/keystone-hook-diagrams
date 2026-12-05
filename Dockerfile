@@ -15,7 +15,7 @@
 #
 # The tree is pure JavaScript, so its Node need not match the runtime's. A
 # native module would: it has to build on node-chromium's Node line and musl.
-FROM node:26-alpine3.24@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS deps
+FROM node:26-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS deps
 
 WORKDIR /app
 
@@ -30,7 +30,7 @@ RUN npm ci --omit=dev
 # the digest is what freezes them: every build, local or CI, renders with the
 # same bytes, which the render corpus's lockfile depends on. A CVE in them is
 # fixed there and arrives as a digest bump.
-FROM ghcr.io/knight-owl-dev/node-chromium:v1.8.4@sha256:99687b1b6f1ad3ef4cd7d22d1bb8ffed95841d50920a27a3996535c480d8a583
+FROM ghcr.io/knight-owl-dev/node-chromium:v1.8.6@sha256:14dcb3a36dc09df7450dcbe7645c23a988e2a98fab237f09951dc7fd67458ab4
 
 COPY --from=deps /app/node_modules /app/node_modules
 COPY src /app/src
