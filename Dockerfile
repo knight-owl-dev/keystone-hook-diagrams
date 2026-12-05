@@ -30,7 +30,7 @@ RUN npm ci --omit=dev
 # the digest is what freezes them: every build, local or CI, renders with the
 # same bytes, which the render corpus's lockfile depends on. A CVE in them is
 # fixed there and arrives as a digest bump.
-FROM ghcr.io/knight-owl-dev/node-chromium:v1.8.6@sha256:14dcb3a36dc09df7450dcbe7645c23a988e2a98fab237f09951dc7fd67458ab4
+FROM ghcr.io/knight-owl-dev/node-chromium:v1.8.7@sha256:9f198270c02d9bc8a9e52b56638002522836fe9c9c4cac7245b5507f919abed5
 
 COPY --from=deps /app/node_modules /app/node_modules
 COPY src /app/src
