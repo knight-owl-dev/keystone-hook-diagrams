@@ -3,7 +3,7 @@
   "private": true,
   "type": "commonjs",
   "dependencies": {
-    "mermaid": "12.4.0",
+    "mermaid": "12.4.1",
     "puppeteer-core": "25.19.0"
   }
 }
