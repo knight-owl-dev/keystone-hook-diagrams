@@ -4,7 +4,7 @@ IMAGE_TAG ?= keystone-hook-diagrams:local
 
 # The lint toolchain, pinned by manifest-list digest. The v-tag rides along for
 # readability; the digest is what resolves, so bump both together.
-CI_TOOLS_IMAGE ?= ghcr.io/knight-owl-dev/ci-tools:v1.8.5@sha256:81ba9a9b9257db0828c615754931a6d69571081f6240d184906b813b5f7fb21d
+CI_TOOLS_IMAGE ?= ghcr.io/knight-owl-dev/ci-tools:v1.8.6@sha256:23a3cfc77fa797b1addb2e97bb42e957b07fef058ea8cdee50a64ae1f0767522
 
 # Whether a human is watching. Probed once; the container TTY keys off it.
 IS_TTY := $(shell test -t 0 && echo 1)
