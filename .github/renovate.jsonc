@@ -7,7 +7,7 @@
   // repo does not have.
   "extends": ["docker:pinDigests"],
 
-  "dependencyDashboard": true,
+  "dependencyDashboard": { "enabled": true },
 
   // Commit subjects here are plain imperative sentences.
   "semanticCommits": "disabled",
