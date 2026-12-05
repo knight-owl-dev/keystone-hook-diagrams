@@ -15,7 +15,7 @@
 #
 # The tree is pure JavaScript, so its Node need not match the runtime's. A
 # native module would: it has to build on node-chromium's Node line and musl.
-FROM node:26-alpine3.24@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS deps
+FROM node:26-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS deps
 
 WORKDIR /app
 
