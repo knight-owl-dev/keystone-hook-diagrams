@@ -4,11 +4,12 @@ set -euo pipefail
 # resolve.sh — Resolve the npm dependencies for the keystone-hook-diagrams image
 #
 # Writes package.json at the resolved versions and rebuilds package-lock.json
-# from it. Partial resolves preserve the pin of any tool not named.
+# from it. `mermaid` resolves @mermaid-js/mermaid-max, the build carrying ELK
+# and the hand-drawn look. Partial resolves preserve the pin of any tool not named.
 #
 # Usage:
 #   ./scripts/resolve.sh                  # both → latest
-#   ./scripts/resolve.sh mermaid:11.12.0  # pin one
+#   ./scripts/resolve.sh mermaid:13.0.0  # pin one
 #
 # Requirements:
 #   - npm on PATH (registry lookups and lock generation)
@@ -37,7 +38,7 @@ current_pin() {
 # shellcheck disable=SC2034
 resolve_mermaid() {
   local version="${1:-}"
-  [[ -z "${version}" ]] && version="$(latest_npm_version mermaid)"
+  [[ -z "${version}" ]] && version="$(latest_npm_version @mermaid-js/mermaid-max)"
   MERMAID_VERSION="${version}"
 }
 
@@ -72,7 +73,7 @@ fi
 
 # ── load existing pins (for partial resolves) ────────────────────────
 
-MERMAID_VERSION="$(current_pin mermaid)"
+MERMAID_VERSION="$(current_pin @mermaid-js/mermaid-max)"
 PUPPETEER_CORE_VERSION="$(current_pin puppeteer-core)"
 
 # ── resolve requested tools ──────────────────────────────────────────
@@ -98,7 +99,7 @@ cat > "${MANIFEST}" << EOF
   "private": true,
   "type": "commonjs",
   "dependencies": {
-    "mermaid": "${MERMAID_VERSION}",
+    "@mermaid-js/mermaid-max": "${MERMAID_VERSION}",
     "puppeteer-core": "${PUPPETEER_CORE_VERSION}"
   }
 }

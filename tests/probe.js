@@ -7,10 +7,10 @@
 // and `describe` answers from constants — it touches neither mermaid nor
 // Chromium, and succeeds on an image with no browser and no fonts.
 //
-// What can break lives past it: mermaid's `mermaidAPI.getConfig()`, the `<style>`
-// block it emits, the `viewBox` attribute withIntrinsicSize matches. The last has
-// no error path — a mermaid bump that reorders SVG attributes returns the SVG
-// unchanged and mis-sizes every figure in the book.
+// What can break lives past it: the `--mermaid-background` fallback a theme's
+// background is read from, the `viewBox` attribute withIntrinsicSize matches. The
+// last has no error path — a mermaid bump that reorders SVG attributes returns
+// the SVG unchanged and mis-sizes every figure in the book.
 //
 // Runs inside the container over the socket; node builtins only.
 //
@@ -62,9 +62,8 @@ flowchart LR
   A --> B
 `;
 
-// An arrow mermaid's grammar has no rule for, under frontmatter: mermaid counts
-// from the diagram left after the frontmatter is stripped, so the fault on line
-// 5 is line 2 to the renderer. Both halves of the translation ride on one case.
+// An arrow mermaid's grammar has no rule for, under frontmatter: a count from
+// the diagram alone would call line 5 line 2.
 const UNPARSABLE = `---
 title: Broken
 ---
@@ -129,7 +128,7 @@ function decode(reply) {
 // ── Checks ───────────────────────────────────────────────────────────
 
 // The corpus as well as DIAGRAM: each diagram type draws its own labels, and a
-// new one may not honour `htmlLabels: false`.
+// new one may not draw them as SVG text.
 //
 // A readable assertion, not a parse: node has no XML parser. HTML labels are
 // the one source of both faults — a void element XML rejects, and a
@@ -176,15 +175,21 @@ async function main() {
   // Rebuilt from the environment rather than read back from the reply. The
   // check is that the string tracks the image and its settings; a reply compared
   // to itself would pass on any string at all.
-  const setting = (name) =>
-    (process.env[`KEYSTONE_DIAGRAMS_${name}`] || '').trim();
+  const setting = (name, fallback, aliases = {}) => {
+    const value =
+      (process.env[`KEYSTONE_DIAGRAMS_${name}`] || '').trim() || fallback;
+    return aliases[value] ?? value;
+  };
 
   // Restated rather than imported, for the reason the whole string is rebuilt
   // here — an independent copy is what holds the hook to its defaults.
-  const theme = setting('THEME') || 'default';
-  const look = setting('LOOK') || 'classic';
-  const layout = setting('LAYOUT') || 'dagre';
-  const font = setting('FONT') || 'Noto Sans, sans-serif';
+  const theme = setting('THEME', 'classic', {
+    default: 'classic',
+    dark: 'classic-dark',
+  });
+  const look = setting('LOOK', 'classic');
+  const layout = setting('LAYOUT', 'layered', { dagre: 'layered' });
+  const font = setting('FONT', 'Noto Sans, sans-serif');
   const version = (process.env.IMAGE_VERSION || '').trim();
   const expected =
     !version || version === 'local'
@@ -253,6 +258,18 @@ async function main() {
   }
 
   if (MODE === 'labels') {
+    await check('a hand-drawn book says how to draw one plain', async () => {
+      const block = (config) =>
+        `---\nconfig:\n  ${config}\n---\nflowchart LR\n  A --> B\n`;
+      const refused = await transform('epub', block('look: classic'));
+      expect(
+        refused.error?.remedy?.includes('handDrawn: false'),
+        JSON.stringify(refused.error),
+      );
+      const plain = await transform('epub', block('handDrawn: false'));
+      expect(!plain.error, JSON.stringify(plain.error));
+      return 'handDrawn: false';
+    });
     await labelsAreSvgText();
     return;
   }
@@ -352,6 +369,93 @@ async function main() {
     return painted[0];
   });
 
+  // The block's theme, not the book's: a light background under a dark palette is
+  // unreadable, and nothing else would report it.
+  await check('a block theme decides its background', async () => {
+    const reply = await transform(
+      'epub',
+      `%%{init: {'theme': 'dark'}}%%\n${DIAGRAM.split('---\n')[2]}`,
+    );
+    expect(!reply.error, JSON.stringify(reply.error));
+    const own = decode(reply).toString('utf8');
+    const rule = /#ks-diagram\{background-color:([^}]+)\}/;
+    const [dark, house] = [own, svg].map((source) => rule.exec(source)?.[1]);
+    expect(dark && dark !== house, `block ${dark}, book ${house}`);
+    return dark;
+  });
+
+  // An edge label is where the background is read from.
+  await check('a block may recolor its edge labels', async () => {
+    const reply = await transform(
+      'epub',
+      "%%{init: {'themeVariables': {'edgeLabelBackground': '#ffcc00'}}}%%\n" +
+        'flowchart LR\n  A -->|x| B\n',
+    );
+    expect(!reply.error, JSON.stringify(reply.error));
+    const recolored = decode(reply).toString('utf8');
+    expect(recolored.includes('#ffcc00'), 'the override was not drawn');
+    return '#ffcc00';
+  });
+
+  await check('a setting mermaid ignores is refused', async () => {
+    const block = (config) =>
+      `---\nconfig:\n  ${config}\n---\nflowchart LR\n  A --> B\n`;
+    const ignored = [
+      ["themeCSS: '.node rect{fill:red}'", 'themeCSS'],
+      ['flowcharts: { padding: 4 }', 'flowcharts'],
+      ['flowchart: { padding: wide }', 'flowchart.padding'],
+      ['theme: midnight', 'midnight'],
+      ['layout: sideways', 'sideways'],
+      ['themeVariables: { primaryColor: redd }', 'primaryColor'],
+      ['htmlLabels: true', 'html'],
+      ['look: neo', 'look'],
+    ].map(([config, name]) => [block(config), name]);
+    ignored.push([
+      "%%{init: {'theme': }}%%\nflowchart LR\n  A --> B\n",
+      'init',
+    ]);
+    for (const [content, name] of ignored) {
+      const { error } = await transform('epub', content);
+      expect(
+        error?.verbatim?.includes(name),
+        `${name}: ${JSON.stringify(error)}`,
+      );
+    }
+    // What the author gets anyway, so refusing would break a book for nothing.
+    for (const config of [
+      'htmlLabels: false',
+      'flowchart: { htmlLabels: false }',
+      'look: classic',
+      'look: handDrawn',
+      'layout: dagre',
+      'theme: dark',
+    ]) {
+      const { error } = await transform('epub', block(config));
+      expect(!error, `${config}: ${JSON.stringify(error)}`);
+    }
+    return `${ignored.length} refused`;
+  });
+
+  await check('an image is embedded or refused', async () => {
+    const node = (img) =>
+      `flowchart LR\n  A@{ img: "${img}", label: "logo", w: 60, h: 60 }\n`;
+    const pixel =
+      'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    const remote = await transform('epub', node('https://example.com/a.png'));
+    expect(remote.error, 'a remote image rendered, as a blank');
+    const embedded = await transform('epub', node(pixel));
+    expect(!embedded.error, JSON.stringify(embedded.error));
+    expect(decode(embedded).includes(pixel), 'the embedded image was dropped');
+    return remote.error.problem;
+  });
+
+  // withIntrinsicSize strips the root `style` such colors are declared in.
+  await check('colors are literal', () => {
+    expect(svg, 'epub did not render');
+    expect(!/var\(--|color-mix\(|color\(from/.test(svg), 'colors need CSS');
+    return 'no CSS variables';
+  });
+
   await labelsAreSvgText();
 
   await check('the title is alt text, escaped', () => {
@@ -442,7 +546,7 @@ async function main() {
 
   // Reported, not asserted: `npm ci` already guarantees node_modules matches
   // the lock, and Chromium is unpinned by design.
-  for (const pkg of ['mermaid', 'puppeteer-core']) {
+  for (const pkg of ['@mermaid-js/mermaid-max', 'puppeteer-core']) {
     report(true, pkg, require(`/app/node_modules/${pkg}/package.json`).version);
   }
   report(true, 'node', process.version);

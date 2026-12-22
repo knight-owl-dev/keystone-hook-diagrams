@@ -181,8 +181,9 @@ refuses_unnamed_socket
 echo "Protocol and rendering:"
 probe render
 
-echo "House style, a font this image carries:"
-probe no-diagnostics -e "KEYSTONE_DIAGRAMS_FONT=${PRESENT_FONT}"
+echo "House style, a font this image carries and the aliases:"
+probe no-diagnostics -e "KEYSTONE_DIAGRAMS_FONT=${PRESENT_FONT}" \
+  -e KEYSTONE_DIAGRAMS_THEME=dark -e KEYSTONE_DIAGRAMS_LAYOUT=dagre
 
 echo "House style, a font it does not:"
 probe font-warning -e "KEYSTONE_DIAGRAMS_FONT=${ABSENT_FONT}"
