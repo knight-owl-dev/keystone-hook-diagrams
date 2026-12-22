@@ -51,7 +51,7 @@ mounted there.
 {
   "protocols": [1],
   "targets": ["mermaid"],
-  "identity": "v1.5.0/theme=neutral/font=Noto Serif, serif/look=classic/layout=dagre",
+  "identity": "v1.5.0/theme=neutral/font=Noto Serif, serif/look=classic/layout=layered",
   "formats": [["pdf", "docx", "odt"], ["epub"]]
 }
 ```
@@ -101,10 +101,14 @@ Keystone forwards them without knowing what they are.
 
 | variable | accepts | unset |
 | --- | --- | --- |
-| `KEYSTONE_DIAGRAMS_THEME` | `default`, `base`, `dark`, `forest`, `neutral` | `default` |
+| `KEYSTONE_DIAGRAMS_THEME` | `classic`, `classic-dark`, `base`, `forest`, `neutral` | `classic` |
 | `KEYSTONE_DIAGRAMS_LOOK` | `classic`, `handDrawn` | `classic` |
-| `KEYSTONE_DIAGRAMS_LAYOUT` | `dagre`, `elk` | `dagre` |
+| `KEYSTONE_DIAGRAMS_LAYOUT` | `layered`, `elk` | `layered` |
 | `KEYSTONE_DIAGRAMS_FONT` | a CSS font stack | `Noto Sans, sans-serif` |
+
+`default`, `dark` and `dagre` are accepted as other names for `classic`,
+`classic-dark` and `layered`: mermaid 13 redrew those two themes and replaced
+that engine.
 
 A theme, look or layout mermaid does not know is refused rather than ignored,
 because mermaid would silently draw its default and restyle the book. A font
@@ -116,7 +120,7 @@ A diagram is drawn in one palette, in every format and on every screen. There is
 no second palette under `prefers-color-scheme`: that query reports the operating
 system, while the reader's theme is a separate choice. WebKit ignores it for an
 SVG referenced by `<img>` in any case, which is every reader on iOS. A book that
-wants dark diagrams sets `dark`.
+wants dark diagrams sets `classic-dark`.
 
 ### Per diagram
 
@@ -128,8 +132,17 @@ any of them, or sets anything else mermaid accepts, in its frontmatter
 
 | key | value | why |
 | --- | --- | --- |
-| `htmlLabels` | `false` | HTML labels render blank in many EPUB readers |
 | `flowchart.minNodeWidth`, `state.minNodeWidth` | `0` | a padded node widens the diagram and shrinks its lettering |
+| `gantt.useWidth` | `784` | mermaid's 1200 shrinks its lettering the same way |
+| `architecture.layout` | `compass` | the other layouts ignore the sides an edge names |
+
+A block's `theme` is mermaid's own name, so `default` and `dark` there draw
+mermaid 13's palettes rather than the book's.
+
+A block is refused when mermaid ignores one of its settings: a misspelled key, a
+value it does not take, or one that mermaid 13 removed, like `themeCSS`. Under a
+`handDrawn` book that includes `look: classic`; `handDrawn: false` draws one
+block plain.
 
 ### What each setting draws
 
@@ -216,7 +229,7 @@ so only a render reaches mermaid and Chromium.
 [`tests/probe.js`](tests/probe.js) the assertions.
 
 `make resolve` regenerates `package.json` and `package-lock.json`;
-`make resolve TOOLS=mermaid:11.12.0` pins one instead of taking latest.
+`make resolve TOOLS=mermaid:13.0.0` pins one instead of taking latest.
 
 ## Releasing
 
@@ -238,8 +251,6 @@ Each of these was a bug before it was a rule.
 - **The listener sets `allowHalfOpen`.** Keystone writes its request and
   half-closes. Without it Node tears down the whole socket when the readable side
   ends, and the reply is written to a socket that is already gone.
-- **`handDrawn` sketches from a fixed seed.** Mermaid seeds it randomly, so a
-  book redrew every shape afresh on each cache miss and no two builds agreed.
 - **Chromium runs with `--no-sandbox`.** Its sandbox needs capabilities the
   template deliberately drops. The container is the sandbox.
 - **One browser lives for the life of the container.** Every block waits on this

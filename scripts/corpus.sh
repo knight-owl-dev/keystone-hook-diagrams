@@ -33,8 +33,8 @@ OUT_DIR="${2:-}"
 
 SOCKET="/hooks/corpus.sock"
 
-LAYOUTS=(dagre elk)
-THEMES=(default base dark forest neutral)
+LAYOUTS=(layered elk)
+THEMES=(classic classic-dark base forest neutral)
 
 # The diagram every theme and look is drawn with: it exercises node fill and
 # border, the decision shape, edge strokes and edge labels.

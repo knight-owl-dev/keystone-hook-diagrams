@@ -1,0 +1,6 @@
+architecture-beta
+  service db(database)[Database]
+  service disk(disk)[Disk]
+  service server(server)[Server]
+  db:L -- R:server
+  disk:T -- B:server

@@ -25,7 +25,7 @@ DOCKER_RUN ?= docker run --rm --init -e TINI_KILL_PROCESS_GROUP=1 $(DOCKER_TTY)
 # Resolve latest versions, build, and test the image
 sync: resolve build test-image
 
-# Resolve the npm dependency tree (TOOLS=mermaid:11.12.0 pins one)
+# Resolve the npm dependency tree (TOOLS=mermaid:13.0.0 pins one)
 resolve:
 	@scripts/resolve.sh $(TOOLS)
 
@@ -221,7 +221,7 @@ help:
 	@echo "keystone-hook-diagrams Commands:"
 	@echo "  make sync              Resolve, build, and test the image"
 	@echo "  make resolve           Resolve npm dependencies to latest"
-	@echo "  make resolve TOOLS=... Pin specific packages (e.g. mermaid:11.12.0)"
+	@echo "  make resolve TOOLS=... Pin specific packages (e.g. mermaid:13.0.0)"
 	@echo "  make set-version VERSION=1.3.0  Set the release version"
 	@echo "  make get-version       Print the release version"
 	@echo "  make release BUMP=patch    Open a release PR, version bumped from latest tag"

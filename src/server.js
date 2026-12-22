@@ -63,45 +63,54 @@ const RASTER_SCALE = 3;
 // does the job — see withIntrinsicSize.
 const NOMINAL_WIDTH = 1600;
 
-// Mermaid seeds `handDrawn` randomly, so an unseeded book draws every shape
-// differently on each cache miss. Any fixed number does; this one is arbitrary.
-const HAND_DRAWN_SEED = 57;
+// Names books already set, and what draws them since mermaid 13: it gave
+// `default` and `dark` new palettes, keeping the old ones as `classic` and
+// `classic-dark`, and replaced the dagre engine with `layered`.
+const THEME_ALIASES = new Map([
+  ['default', 'classic'],
+  ['dark', 'classic-dark'],
+]);
+const LAYOUT_ALIASES = new Map([['dagre', 'layered']]);
 
-// The palette this book is drawn with, from the template's project.conf by way
-// of the compose file. Keystone passes it through without knowing what it is:
-// a renderer's settings are the renderer's, and nothing in the engine or the
-// protocol has a name for this one.
+// One of the book's settings, from the template's project.conf by way of the
+// compose file. Keystone passes it through without knowing what it is: a
+// renderer's settings are the renderer's, and nothing in the engine or the
+// protocol has a name for them.
 //
-// Unset resolves here rather than at each use, so nothing downstream can tell
-// it from `default`; identity() included, where two spellings would cache one
+// Unset and aliases resolve here rather than at each use, so nothing downstream
+// can tell the spellings apart; identity() included, where two would cache one
 // render under two keys.
 //
-// It also keeps the default ours. Left for mermaid to fill in, the value is
-// whatever that release picks, and a book restyles on an image bump with
-// nothing naming the change.
-const PROJECT_THEME =
-  (process.env.KEYSTONE_DIAGRAMS_THEME || '').trim() || 'default';
+// The defaults are ours. Left for mermaid to fill in, a value is whatever that
+// release picks, and a book restyles on an image bump with nothing naming the
+// change.
+function bookSetting(name, fallback, aliases = new Map()) {
+  const value =
+    (process.env[`KEYSTONE_DIAGRAMS_${name}`] || '').trim() || fallback;
+  return aliases.get(value) ?? value;
+}
 
-// The rest of the book's house style, resolved like the theme above.
-//
+const PROJECT_THEME = bookSetting('THEME', 'classic', THEME_ALIASES);
+const PROJECT_LOOK = bookSetting('LOOK', 'classic');
+const PROJECT_LAYOUT = bookSetting('LAYOUT', 'layered', LAYOUT_ALIASES);
+
 // The font default names a face this image carries. Mermaid's own asks for
-// Trebuchet, Verdana and Arial — none of them installed — so it reached the
-// page as whatever fontconfig aliases `sans-serif` to, and it reached an EPUB
-// as whatever the reading device has. Naming the face pins both.
-const PROJECT_FONT =
-  (process.env.KEYSTONE_DIAGRAMS_FONT || '').trim() || 'Noto Sans, sans-serif';
-const PROJECT_LOOK =
-  (process.env.KEYSTONE_DIAGRAMS_LOOK || '').trim() || 'classic';
-
-// dagre rather than mermaid's own ELK keeps the layout books were drawn with.
-const PROJECT_LAYOUT =
-  (process.env.KEYSTONE_DIAGRAMS_LAYOUT || '').trim() || 'dagre';
+// Arimo, Arial and Helvetica, so it would reach the page as whatever fontconfig
+// aliases them to, and an EPUB as whatever the reading device has. Naming the
+// face pins both.
+const PROJECT_FONT = bookSetting('FONT', 'Noto Sans, sans-serif');
 
 // Mermaid ignores a theme, look or layout it does not know and draws its
 // default instead, so a typo in any would restyle a whole book in silence.
-const THEMES = new Set(['default', 'base', 'dark', 'forest', 'neutral']);
+const THEMES = new Set([
+  'classic',
+  'classic-dark',
+  'base',
+  'forest',
+  'neutral',
+]);
 const LOOKS = new Set(['classic', 'handDrawn']);
-const LAYOUTS = new Set(['dagre', 'elk']);
+const LAYOUTS = new Set(['layered', 'elk']);
 
 // There is deliberately no lettering size here. A figure is scaled by the
 // container it is placed in, so a size set at render time does not survive to
@@ -110,30 +119,28 @@ const LAYOUTS = new Set(['dagre', 'elk']);
 // the requested size reached the page as 1.9x, and by a factor that differed per
 // diagram. What decides the size on the page is the width the wrapper gives it.
 //
-// Labels are SVG text in every format. HTML labels sit in `<foreignObject>`,
-// which many EPUB readers leave blank inside an `<img>`, and serialize a
-// `<br>` that no XML parser accepts. Raster formats follow so a book's formats
-// agree.
-//
-// SVG text drops the opaque HTML background an edge label had, and the theme's
-// half-transparent rect then lets the edge show through; `themeCSS` makes it
-// opaque. The `default` theme's fill carries its own alpha, so an edge still
-// shows faintly there.
+// `cssVariables: false` writes literal colors. Mermaid otherwise paints through
+// `var()` and `color(from …)`, declared in the root `style` withIntrinsicSize
+// strips, and an EPUB reader need not support either.
 //
 // `minNodeWidth` widens a short label to 120px by default, which widens the
 // diagram and so, at the width the wrapper gives it, shrinks its lettering. 0
-// fits each node to its text.
+// fits each node to its text. A gantt has the same trouble at its default 1200:
+// 784 is the width its 11px labels were drawn at before mermaid 13.
+//
+// An architecture edge names the sides it joins, which only `compass` honors;
+// the book's layout would otherwise replace it.
 function houseStyle() {
   return {
     theme: PROJECT_THEME,
-    look: PROJECT_LOOK,
+    handDrawn: PROJECT_LOOK === 'handDrawn',
     layout: PROJECT_LAYOUT,
-    handDrawnSeed: HAND_DRAWN_SEED,
-    htmlLabels: false,
-    themeCSS: '.edgeLabel rect{opacity:1}',
+    output: { cssVariables: false },
     themeVariables: { fontFamily: PROJECT_FONT },
     flowchart: { minNodeWidth: 0 },
     state: { minNodeWidth: 0 },
+    gantt: { useWidth: 784 },
+    architecture: { layout: 'compass' },
   };
 }
 
@@ -333,14 +340,6 @@ function withoutTitle(content) {
   return blanked + content.slice(block[0].length);
 }
 
-// How many lines mermaid strips before it starts counting. Its parse errors are
-// positioned in what is left, so this is what maps one back to the block the
-// author wrote.
-function frontmatterLines(content) {
-  const block = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*\r?\n/.exec(content);
-  return block ? block[0].split('\n').length - 1 : 0;
-}
-
 // Refuse a directive mermaid will not act on. Mermaid ignores an unknown one
 // silently, so a typo produces a diagram that renders and is quietly wrong.
 function checkDirectives(content) {
@@ -363,17 +362,19 @@ function checkDirectives(content) {
   }
 }
 
-// Mermaid's parse errors are about its grammar, not about the author's diagram:
-// a caret drawn under a line that has had its newlines removed, an "Expecting
-// 'LINK', 'UNICODE_TEXT', 'EDGE_TEXT'" naming lexer states, and a "got" that is
-// a state number rather than anything in the source. None of it means anything
-// to someone looking at a fence.
-//
-// What is worth keeping is the position, and the author's own line is a better
-// way to show it than any of mermaid's rendering. One correction gets there:
-// mermaid counts from the diagram left after its frontmatter is stripped.
-// Measured rather than documented, so a number that lands outside the block is
-// dropped along with the quote instead of being reported wrong.
+// A mermaid failure, carried out of the page. An error crossing evaluate() keeps
+// only its message, and the line and code are what refusalFrom() reads.
+class MermaidFailure extends Error {
+  constructor({ message, code, line }) {
+    super(message);
+    this.code = code;
+    this.line = line;
+  }
+}
+
+// Mermaid's syntax errors carry a caret drawing meant for a terminal. What is
+// worth keeping is the position, which counts from the top of the block, and the
+// author's own line is a better way to show it.
 //
 // Wherever a translation replaces mermaid's words, `verbatim` carries them as
 // they arrived — beside the translation rather than instead of it. The one
@@ -385,9 +386,8 @@ function checkDirectives(content) {
 // names no culprit for that reason; `verbatim` is what says who spoke.
 function refusalFrom(cause, content) {
   const verbatim = String(cause?.message ?? cause);
-  const flat = verbatim.replace(/\s+/g, ' ').trim();
 
-  if (/No diagram type detected/i.test(flat)) {
+  if (/No diagram type detected/i.test(verbatim)) {
     return {
       problem: 'no diagram type on the first line',
       because:
@@ -395,23 +395,16 @@ function refusalFrom(cause, content) {
     };
   }
 
-  const parse = /Parse error on line (\d+)/.exec(flat);
-  if (parse) {
-    const lines = content.split('\n');
-    const offset = frontmatterLines(content);
-    const index = offset + Number(parse[1]) - 1;
-
-    if (index >= 0 && index < lines.length) {
-      const source = lines[index].trim();
-      const at = `line ${index + 1}`;
-      return {
-        problem: source
-          ? `${at}: mermaid could not parse '${source}'`
-          : `${at}: mermaid could not parse this line`,
-        verbatim,
-      };
+  if (cause?.code === 'SYNTAX') {
+    const source = content.split('\n')[cause.line - 1];
+    if (source === undefined) {
+      return { problem: 'mermaid could not parse this diagram', verbatim };
     }
-    return { problem: 'mermaid could not parse this diagram', verbatim };
+    const quoted = source.trim() ? `'${source.trim()}'` : 'this line';
+    return {
+      problem: `line ${cause.line}: mermaid could not parse ${quoted}`,
+      verbatim,
+    };
   }
 
   return { problem: 'this diagram did not render', verbatim };
@@ -451,29 +444,63 @@ function serialize(work) {
   return done;
 }
 
+const MERMAID_BASE = { startOnLoad: false, securityLevel: 'strict' };
+
 // One render, and the background its theme resolved to.
 //
-// The background comes back from mermaid rather than from a constant here,
+// The theme comes back from mermaid rather than from the book's settings,
 // because an `init` directive in the block overrides the theme asked for — so
 // what was rendered is the only reliable account of what was rendered.
 async function renderSvg(content, style) {
-  return renderPage.evaluate(
-    async (source, style, elementId) => {
-      window.mermaid.initialize({
-        startOnLoad: false,
-        securityLevel: 'strict',
-        ...style,
-      });
-      const { svg } = await window.mermaid.render(elementId, source);
-
-      const config = window.mermaid.mermaidAPI.getConfig();
-      const background = config.themeVariables?.background || 'white';
-      return { svg, background };
+  const outcome = await renderPage.evaluate(
+    async (source, config, elementId) => {
+      const { mermaid } = window;
+      try {
+        mermaid.initialize(config);
+        const { config: resolved } = await mermaid.prepare(source);
+        const { svg, warnings } = await mermaid.render(elementId, source);
+        const { theme, themeVariables } = resolved;
+        const override = themeVariables?.background;
+        return { svg, warnings, theme, override };
+      } catch (cause) {
+        const { message, code, line } = cause;
+        return { failure: { message: message ?? String(cause), code, line } };
+      }
     },
     content,
-    style,
+    { ...MERMAID_BASE, ...style },
     ELEMENT_ID,
   );
+  if (outcome.failure) throw new MermaidFailure(outcome.failure);
+
+  const background = await themeBackground(outcome.theme, outcome.override);
+  const { svg, warnings } = outcome;
+  return { svg, warnings, background };
+}
+
+// The background of a theme, or the block's override of it. No other variable
+// moves it, and one that recolors edge labels would hide it from the read below.
+//
+// No API returns it. An edge label is filled with it, so a one-label flowchart
+// under that theme names it, as the fallback of the documented
+// `--mermaid-background` variable.
+async function themeBackground(theme, override) {
+  const themeVariables = override ? { background: override } : {};
+  const swatch = await renderPage.evaluate(
+    async (config) => {
+      window.mermaid.initialize(config);
+      const { svg } = await window.mermaid.render(
+        'ks-swatch',
+        'flowchart LR\n  A -->|x| B',
+      );
+      return svg;
+    },
+    { ...MERMAID_BASE, theme, themeVariables },
+  );
+
+  const found = /--mermaid-background,((?:[^()]|\([^()]*\))+)\)/.exec(swatch);
+  if (!found) throw new Error('mermaid no longer names its theme background');
+  return found[1];
 }
 
 // Give the SVG an intrinsic size, large enough to fill the figure it is put in.
@@ -514,8 +541,8 @@ function withIntrinsicSize(svg) {
 // theme: unpainted, a light palette's strokes vanish under night mode.
 function withBackground(diagram) {
   return diagram.svg.replace(
-    /<\/style>/,
-    `</style><style>#${ELEMENT_ID}{background-color:${diagram.background}}</style>`,
+    /^<svg\b[^>]*>/,
+    `$&<style>#${ELEMENT_ID}{background-color:${diagram.background}}</style>`,
   );
 }
 
@@ -555,6 +582,60 @@ async function rasterize(diagram) {
   });
 }
 
+// The warnings that mean a setting in the block did nothing. The rest are about
+// the drawing, which is there to be looked at.
+const IGNORED_SETTING =
+  /^(CONFIG_(REMOVED|MOVED|UNKNOWN|SECURE)_KEY|LOOK_REMOVED|THEME_VARIABLE_DROPPED|THEME_UNAVAILABLE|LAYOUT_UNKNOWN|INVALID_DIRECTIVE|\w+_CONFIG_(INVALID|IGNORED))$/;
+
+// Whether an ignored setting asks for what is drawn anyway. A warning does not
+// carry the value, so the block is read for one that differs.
+function isMoot(warning, content) {
+  if (warning.path === 'html') {
+    return !/htmlLabels["']?\s*:\s*["']?true/.test(content);
+  }
+  if (warning.code === 'LOOK_REMOVED' && PROJECT_LOOK === 'classic') {
+    return !/\blook["']?\s*:\s*["']?(?!classic\b)\w/.test(content);
+  }
+  return false;
+}
+
+// Refuse a block whose settings mermaid ignored. It draws the diagram and only
+// warns, and a reply carries an asset or a message, never both: rendering would
+// leave the author a wrong picture and no word of why.
+function checkSettings(warnings, content) {
+  const ignored = warnings.filter(
+    (warning) =>
+      IGNORED_SETTING.test(warning.code) && !isMoot(warning, content),
+  );
+  if (!ignored.length) return;
+
+  const remedies = ['Correct or remove it.'];
+  if (ignored.some((warning) => warning.code === 'LOOK_REMOVED')) {
+    remedies.push(
+      "For a plain diagram in a hand-drawn book, set 'handDrawn: false'.",
+    );
+  }
+  throw new Refused({
+    problem: 'mermaid ignored a setting in this block',
+    verbatim: ignored.map((warning) => warning.message).join('\n'),
+    remedy: remedies.join(' '),
+  });
+}
+
+// Refuse a diagram that points at an image instead of carrying it. Nothing here
+// or in an EPUB's `<img>` can fetch one, and mermaid draws a blank in its place.
+function checkImages(svg) {
+  const found = /<image\b[^>]*\shref="(?!data:)([^"]*)"/i.exec(svg);
+  if (!found) return;
+
+  throw new Refused({
+    problem: 'this diagram draws an image from outside the block',
+    offenders: [found[1].replaceAll('&amp;', '&')],
+    because: 'The renderer has no network.',
+    remedy: 'Embed the image as a data: URI.',
+  });
+}
+
 // ── The protocol ─────────────────────────────────────────────────────
 
 async function transform(request) {
@@ -574,6 +655,8 @@ async function transform(request) {
   } catch (cause) {
     throw new Refused(refusalFrom(cause, content));
   }
+  checkSettings(diagram.warnings, content);
+  checkImages(diagram.svg);
 
   let reply;
   if (raster) {
@@ -635,6 +718,36 @@ async function answer(request) {
 
 // ── Listening ────────────────────────────────────────────────────────
 
+// mermaid-max is mermaid with ELK and the hand-drawn look registered. Its browser
+// build is ES modules that load in parts, which a page imports only from an
+// origin, so the render page gets one answered from disk. `.invalid` never
+// resolves, and anything else the page asks for is refused.
+const MERMAID_ENTRY = require.resolve(
+  '@mermaid-js/mermaid-max/dist/mermaid-max.esm.min.mjs',
+);
+const MERMAID_ORIGIN = 'http://mermaid.invalid';
+
+async function serveMermaid(page) {
+  await page.setRequestInterception(true);
+  page.on('request', async (request) => {
+    const { origin, pathname } = new URL(request.url());
+    if (origin !== MERMAID_ORIGIN) return request.abort();
+    if (pathname === '/') {
+      return request.respond({
+        contentType: 'text/html',
+        body: '<!doctype html><html><body></body></html>',
+      });
+    }
+    try {
+      const file = path.join(path.dirname(MERMAID_ENTRY), pathname);
+      const body = await fs.promises.readFile(file);
+      return request.respond({ contentType: 'text/javascript', body });
+    } catch {
+      return request.respond({ status: 404 });
+    }
+  });
+}
+
 async function main() {
   browser = await puppeteer.launch({
     executablePath: process.env.PUPPETEER_EXECUTABLE_PATH,
@@ -655,24 +768,14 @@ async function main() {
   });
 
   renderPage = await browser.newPage();
-  await renderPage.setContent('<!doctype html><html><body></body></html>');
-  await renderPage.addScriptTag({
-    path: require.resolve('mermaid/dist/mermaid.min.js'),
-  });
-  await renderPage.evaluate(() => {
-    // The bundle is an IIFE assigning into a namespace object of its own rather
-    // than defining a global. That name is mermaid's build detail rather than
-    // its API, so a version bump can move it — and the failure would otherwise
-    // be this container exiting before it listens, which reaches an author as
-    // nothing more than a hook that did not answer.
-    const namespace = window.__esbuild_esm_mermaid_nm;
-    window.mermaid = namespace?.mermaid?.default || window.mermaid;
-    if (!window.mermaid || typeof window.mermaid.render !== 'function') {
-      throw new Error(
-        'mermaid.min.js loaded but exported no renderer; the bundle global has moved',
-      );
-    }
-  });
+  await serveMermaid(renderPage);
+  await renderPage.goto(MERMAID_ORIGIN);
+  await renderPage.evaluate(
+    async (entry) => {
+      window.mermaid = (await import(entry)).default;
+    },
+    `/${path.basename(MERMAID_ENTRY)}`,
+  );
 
   rasterPage = await browser.newPage();
   await rasterPage.setViewport({
